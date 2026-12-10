@@ -260,10 +260,12 @@ def _display_answer(result: Dict[str, Any]) -> None:
     """Render a single assistant turn (answer + chart + details expander)."""
     st.markdown(result.get("answer", "No answer returned."))
 
-    chart_type = result.get("chart_type")
+    # Chart is nested inside result["chart"] from the API response.
+    chart = result.get("chart") or {}
+    chart_type = chart.get("chart_type") or result.get("chart_type")
     if chart_type and chart_type != "table":
         st.subheader("Chart")
-        spec = result.get("chart_spec", {})
+        spec = chart.get("spec") or result.get("chart_spec", {})
         try:
             fig = pio.from_json(json.dumps(spec)) if spec else None
             if fig is not None:

@@ -75,15 +75,46 @@ app.add_middleware(
 )
 
 
-def _require_agent() -> AskYourDataAgent:
+def _require_agent() -> Optional[AskYourDataAgent]:
+    """Return the agent, building it lazily if needed.
+
+    Returns None if the agent cannot be built (e.g. no database available).
+    Callers should check for None and return a clear error.
+    """
+    global _agent
     if _agent is None:
-        raise HTTPException(status_code=503, detail="Agent not initialized")
+        try:
+            _agent = build_agent()
+        except Exception as exc:  # noqa: BLE001
+            print(f"WARNING: could not build agent lazily: {exc}")
+            _agent = None
     return _agent
 
 
 @app.post("/ask", response_model=AskResponse)
 async def ask(req: AskRequest):
     agent = _require_agent()
+    if agent is None:
+        # No database available — return a clear error so the frontend can
+        # fall back to pandas/uploaded-file mode.
+        return AskResponse(
+            answer="Database is not available. Please use 'Uploaded file (pandas, in-memory)' mode and upload a CSV, or start PostgreSQL.",
+            success=False,
+            error_message="Agent not available: no database connection.",
+            rows=[],
+            columns=[],
+            row_count=0,
+            attempts=0,
+            latency_ms=0.0,
+            chart=ChartSpec(
+                chart_type="table",
+                title="Results",
+                spec={},
+            ),
+            input_tokens=0,
+            output_tokens=0,
+            estimated_cost_usd=0.0,
+        )
     result = agent.ask(req.question)
 
     # Summarize into a plain-language answer.
