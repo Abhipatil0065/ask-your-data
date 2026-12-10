@@ -1,0 +1,393 @@
+# Schema documentation for the Olist Brazilian E-Commerce dataset.
+#
+# This file is used by the retrieval layer to embed table/column descriptions
+# and inject only the relevant schema into the LLM prompt. Keep descriptions
+# concise but business-oriented so the model can map natural-language questions
+# to the right tables and columns.
+#
+# Example values are illustrative (from the real dataset) and help the model
+# understand formats such as ISO-8601 timestamps and category slugs.
+
+version: 1
+database: askdata
+schema: public
+
+tables:
+  - name: customers
+    description: |
+      One row per customer who placed at least one order on Olist.
+      A customer is identified by customer_id (an order-level id) and by
+      customer_unique_id (the same person across multiple orders).
+    business_meaning: "Who bought from Olist, and where they are located."
+    example_row:
+      customer_id: "c3a1f8d2e..."
+      customer_unique_id: "3c7e9b1f..."
+      customer_zip_code_prefix: 14010
+      customer_city: "ribeirao preto"
+      customer_state: "SP"
+    join_relationships:
+      - "customers.customer_id = orders.customer_id (one customer to many orders)"
+    columns:
+      - name: customer_id
+        type: text
+        primary_key: true
+        description: "Order-level customer identifier. Not unique across orders for the same person."
+        example: "c3a1f8d2e4b9a1c2d3e4f5a6b7c8d9e0"
+      - name: customer_unique_id
+        type: text
+        description: "Unique identifier for the person across all their orders (hashed CPF-like id)."
+        example: "3c7e9b1f2a3d4e5f6a7b8c9d0e1f2a3b"
+      - name: customer_zip_code_prefix
+        type: integer
+        description: "First 5 digits of the customer's CEP (Brazilian postal code)."
+        example: 14010
+      - name: customer_city
+        type: text
+        description: "Customer city name."
+        example: "ribeirao preto"
+      - name: customer_state
+        type: text
+        description: "Customer state abbreviation (e.g., SP, RJ, MG)."
+        example: "SP"
+
+  - name: orders
+    description: |
+      One row per order. Captures the lifecycle of an order from purchase to
+      delivery, including status transitions and timestamps.
+    business_meaning: "Every purchase and its fulfillment timeline."
+    example_row:
+      order_id: "0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d"
+      customer_id: "c3a1f8d2e..."
+      order_status: "delivered"
+      order_purchase_timestamp: "2017-01-02T13:15:27Z"
+      order_approved_at: "2017-01-02T13:15:27Z"
+      order_delivered_carrier_date: "2017-01-04T08:30:00Z"
+      order_delivered_customer_date: "2017-01-10T14:22:00Z"
+      order_estimated_delivery_date: "2017-01-12T00:00:00Z"
+    join_relationships:
+      - "orders.customer_id = customers.customer_id (many orders to one customer)"
+      - "orders.order_id = order_items.order_id (one order to many items)"
+      - "orders.order_id = order_payments.order_id (one order to many payments)"
+      - "orders.order_id = order_reviews.order_id (one order to one review)"
+    columns:
+      - name: order_id
+        type: text
+        primary_key: true
+        description: "Unique order identifier."
+        example: "0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d"
+      - name: customer_id
+        type: text
+        foreign_key: customers.customer_id
+        description: "Customer who placed the order."
+        example: "c3a1f8d2e4b9a1c2d3e4f5a6b7c8d9e0"
+      - name: order_status
+        type: text
+        description: "Order lifecycle status: approved, created, invoiced, shipped, delivered, canceled, unavailable."
+        example: "delivered"
+      - name: order_purchase_timestamp
+        type: timestamptz
+        description: "When the customer placed the order."
+        example: "2017-01-02 13:15:27+00"
+      - name: order_approved_at
+        type: timestamptz
+        description: "When payment was approved (null for canceled orders)."
+        example: "2017-01-02 13:15:27+00"
+      - name: order_delivered_carrier_date
+        type: timestamptz
+        description: "When the order was handed to the carrier."
+        example: "2017-01-04 08:30:00+00"
+      - name: order_delivered_customer_date
+        type: timestamptz
+        description: "When the customer received the order."
+        example: "2017-01-10 14:22:00+00"
+      - name: order_estimated_delivery_date
+        type: timestamptz
+        description: "Estimated delivery date promised at purchase."
+        example: "2017-01-12 00:00:00+00"
+
+  - name: order_items
+    description: |
+      One row per item in an order. An order can contain multiple items and the
+      same product can appear in many orders/items.
+    business_meaning: "What was sold, how much it cost, and who shipped it."
+    example_row:
+      order_id: "0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d"
+      order_item_id: 1
+      product_id: "9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3"
+      seller_id: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d"
+      shipping_limit_date: "2017-01-09T00:00:00Z"
+      price: 79.90
+      freight_value: 12.50
+    join_relationships:
+      - "order_items.order_id = orders.order_id (many items to one order)"
+      - "order_items.product_id = products.product_id (many items to one product)"
+      - "order_items.seller_id = sellers.seller_id (many items to one seller)"
+    columns:
+      - name: order_id
+        type: text
+        primary_key: true
+        foreign_key: orders.order_id
+        description: "Order the item belongs to (part of composite PK)."
+        example: "0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d"
+      - name: order_item_id
+        type: integer
+        primary_key: true
+        description: "Item sequence number within the order (part of composite PK)."
+        example: 1
+      - name: product_id
+        type: text
+        foreign_key: products.product_id
+        description: "Product sold in this item."
+        example: "9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3"
+      - name: seller_id
+        type: text
+        foreign_key: sellers.seller_id
+        description: "Seller who fulfilled this item."
+        example: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d"
+      - name: shipping_limit_date
+        type: timestamptz
+        description: "Latest date the seller should post the item."
+        example: "2017-01-09 00:00:00+00"
+      - name: price
+        type: numeric
+        description: "Item unit price in BRL (Brazilian reais)."
+        example: 79.90
+      - name: freight_value
+        type: numeric
+        description: "Freight cost for this item in BRL."
+        example: 12.50
+
+  - name: order_payments
+    description: |
+      One row per payment installment/transaction for an order. An order can
+      have multiple payment rows (e.g., split across credit cards).
+    business_meaning: "How customers paid and how much each installment was worth."
+    example_row:
+      order_id: "0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d"
+      payment_sequential: 1
+      payment_type: "credit_card"
+      payment_installments: 1
+      payment_value: 92.40
+    join_relationships:
+      - "order_payments.order_id = orders.order_id (many payments to one order)"
+    columns:
+      - name: order_id
+        type: text
+        primary_key: true
+        foreign_key: orders.order_id
+        description: "Order being paid (part of composite PK)."
+        example: "0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d"
+      - name: payment_sequential
+        type: integer
+        primary_key: true
+        description: "Sequence number of the payment for this order (part of composite PK)."
+        example: 1
+      - name: payment_type
+        type: text
+        description: "Payment method: credit_card, boleto, voucher, debit_card, not_defined."
+        example: "credit_card"
+      - name: payment_installments
+        type: integer
+        description: "Number of installments (1 = single payment)."
+        example: 1
+      - name: payment_value
+        type: numeric
+        description: "Installment value in BRL."
+        example: 92.40
+
+  - name: order_reviews
+    description: |
+      One review per order. Contains a score from 1 to 5 and optional comment
+      text with creation/answer timestamps.
+    business_meaning: "Customer satisfaction after receiving an order."
+    example_row:
+      review_id: "e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0"
+      order_id: "0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d"
+      review_score: 5
+      review_comment_title: "otimo produto"
+      review_comment_message: "chegou antes do prazo"
+      review_creation_date: "2017-01-12T10:00:00Z"
+      review_answer_timestamp: null
+    join_relationships:
+      - "order_reviews.order_id = orders.order_id (one review per order)"
+    columns:
+      - name: review_id
+        type: text
+        primary_key: true
+        description: "Unique review identifier."
+        example: "e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0"
+      - name: order_id
+        type: text
+        foreign_key: orders.order_id
+        description: "Order being reviewed."
+        example: "0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d"
+      - name: review_score
+        type: integer
+        description: "Rating from 1 (worst) to 5 (best)."
+        example: 5
+      - name: review_comment_title
+        type: text
+        description: "Short review title (may be null)."
+        example: "otimo produto"
+      - name: review_comment_message
+        type: text
+        description: "Full review text (may be null)."
+        example: "chegou antes do prazo"
+      - name: review_creation_date
+        type: timestamptz
+        description: "When the review was submitted."
+        example: "2017-01-12 10:00:00+00"
+      - name: review_answer_timestamp
+        type: timestamptz
+        description: "When the seller answered the review (null if unanswered)."
+        example: null
+
+  - name: products
+    description: |
+      One row per product sold on Olist. Includes category (slug) and physical
+      attributes used for shipping cost estimates.
+    business_meaning: "The catalog of items sold and their physical characteristics."
+    example_row:
+      product_id: "9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3"
+      product_category_name: "beleza_saude"
+      product_name_length: 42
+      product_description_length: 210
+      product_photos_qty: 3
+      product_weight_g: 450
+      product_length_cm: 18.0
+      product_height_cm: 4.0
+      product_width_cm: 12.0
+    join_relationships:
+      - "products.product_id = order_items.product_id (one product to many items)"
+      - "products.product_category_name = product_category_name_translation.product_category_name (one product to one category translation)"
+    columns:
+      - name: product_id
+        type: text
+        primary_key: true
+        description: "Unique product identifier."
+        example: "9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3"
+      - name: product_category_name
+        type: text
+        foreign_key: product_category_name_translation.product_category_name
+        description: "Portuguese category slug (e.g., beleza_saude)."
+        example: "beleza_saude"
+      - name: product_name_length
+        type: integer
+        description: "Length of the product name in characters."
+        example: 42
+      - name: product_description_length
+        type: integer
+        description: "Length of the product description in characters."
+        example: 210
+      - name: product_photos_qty
+        type: integer
+        description: "Number of product photos."
+        example: 3
+      - name: product_weight_g
+        type: integer
+        description: "Product weight in grams."
+        example: 450
+      - name: product_length_cm
+        type: numeric
+        description: "Product length in centimeters."
+        example: 18.0
+      - name: product_height_cm
+        type: numeric
+        description: "Product height in centimeters."
+        example: 4.0
+      - name: product_width_cm
+        type: numeric
+        description: "Product width in centimeters."
+        example: 12.0
+
+  - name: sellers
+    description: |
+      One row per seller (merchant) on the Olist marketplace.
+    business_meaning: "Who sells products on Olist and where they are located."
+    example_row:
+      seller_id: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d"
+      seller_zip_code_prefix: 12345
+      seller_city: "sao paulo"
+      seller_state: "SP"
+    join_relationships:
+      - "sellers.seller_id = order_items.seller_id (one seller to many items)"
+    columns:
+      - name: seller_id
+        type: text
+        primary_key: true
+        description: "Unique seller identifier."
+        example: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d"
+      - name: seller_zip_code_prefix
+        type: integer
+        description: "First 5 digits of the seller's CEP."
+        example: 12345
+      - name: seller_city
+        type: text
+        description: "Seller city name."
+        example: "sao paulo"
+      - name: seller_state
+        type: text
+        description: "Seller state abbreviation."
+        example: "SP"
+
+  - name: geolocation
+    description: |
+      Reference table mapping zip-code prefixes to latitude/longitude/city/state.
+      Multiple rows can share the same zip-code prefix (one prefix may cover
+      several streets); use an aggregate or distinct when joining.
+    business_meaning: "Geographic coordinates for Brazilian zip-code prefixes."
+    example_row:
+      geolocation_zip_code_prefix: 14010
+      geolocation_lat: -21.17
+      geolocation_lng: -47.81
+      geolocation_city: "ribeirao preto"
+      geolocation_state: "SP"
+    join_relationships:
+      - "geolocation.geolocation_zip_code_prefix = customers.customer_zip_code_prefix"
+      - "geolocation.geolocation_zip_code_prefix = sellers.seller_zip_code_prefix"
+    columns:
+      - name: id
+        type: integer
+        primary_key: true
+        description: "Surrogate key (serial) because a zip-code prefix can appear multiple times."
+        example: 1
+      - name: geolocation_zip_code_prefix
+        type: integer
+        description: "First 5 digits of a CEP."
+        example: 14010
+      - name: geolocation_lat
+        type: numeric
+        description: "Latitude."
+        example: -21.17
+      - name: geolocation_lng
+        type: numeric
+        description: "Longitude."
+        example: -47.81
+      - name: geolocation_city
+        type: text
+        description: "City name."
+        example: "ribeirao preto"
+      - name: geolocation_state
+        type: text
+        description: "State abbreviation."
+        example: "SP"
+
+  - name: product_category_name_translation
+    description: |
+      Lookup table translating Portuguese category slugs into English.
+    business_meaning: "Human-readable English names for product categories."
+    example_row:
+      product_category_name: "beleza_saude"
+      product_category_name_english: "health_beauty"
+    join_relationships:
+      - "product_category_name_translation.product_category_name = products.product_category_name"
+    columns:
+      - name: product_category_name
+        type: text
+        primary_key: true
+        description: "Portuguese category slug."
+        example: "beleza_saude"
+      - name: product_category_name_english
+        type: text
+        description: "English category name."
+        example: "health_beauty"

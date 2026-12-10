@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+parts/
+var/
+*.egg-info/
+.installed.cfg
+*.egg
+venv/
+env/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+.pytest_cache/
+
+# Environment
+.env
+.env.local
+
+# Data (do not commit the Kaggle CSVs)
+data/*.csv
+!data/.gitkeep
+
+# Logs / eval artifacts
+*.log
+evals/results/
+
+# OS
+Thumbs.db
