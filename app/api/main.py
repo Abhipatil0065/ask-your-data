@@ -12,9 +12,11 @@ lifespan handler.
 
 from __future__ import annotations
 
+import os
 from contextlib import asynccontextmanager
 from typing import Any, Dict, Optional
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -203,5 +205,6 @@ async def get_metrics():
 if __name__ == "__main__":
     import uvicorn
 
-    port = int(__import__("os").environ.get("APP_PORT", "8000"))
+    load_dotenv()
+    port = int(os.environ.get("APP_PORT", "8000"))
     uvicorn.run("app.api.main:app", host="127.0.0.1", port=port, reload=True)
