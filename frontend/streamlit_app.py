@@ -345,6 +345,15 @@ def page_chat(llm) -> None:
                 except Exception as exc:  # noqa: BLE001
                     st.error(f"Upload failed: {exc}")
 
+            # Show uploaded file info.
+            frames = st.session_state.get("uploaded_frames", {})
+            if frames:
+                st.divider()
+                st.subheader("Loaded file(s)")
+                for name, df_info in frames.items():
+                    st.write(f"**{name}**: {len(df_info)} rows × {len(df_info.columns)} cols")
+                    st.caption(f"Columns: {', '.join(df_info.columns.tolist())}")
+
     # Process a clicked example question immediately (uses current mode).
     pending = st.session_state.pop("pending_question", None)
     if pending:
