@@ -152,36 +152,54 @@ def _answer_with_pandas(
 
     user = question
 
-    input_tokens = llm.count_tokens(system + user)
-    try:
-        code = llm.generate(system, user, temperature=0.0).strip()
-    except Exception as exc:  # noqa: BLE001
-        return {
-            "success": False,
-            "answer": f"LLM error: {exc}",
-            "rows": [],
-            "columns": [],
-            "code": "",
-            "input_tokens": input_tokens,
-            "output_tokens": 0,
-        }
-    output_tokens = llm.count_tokens(code)
+    input_tokens = 0
+    output_tokens = 0
+    error_context: Optional[str] = None
 
-    # Evaluate the generated pandas code in a restricted namespace.
-    safe_globals: Dict[str, Any] = {"__builtins__": {}}
-    safe_locals: Dict[str, Any] = {"df": df, "pd": pd}
-    try:
-        result = eval(code, safe_globals, safe_locals)  # noqa: S307 (portfolio tool)
-    except Exception as exc:  # noqa: BLE001
-        return {
-            "success": False,
-            "answer": f"Could not run generated code: {exc}\nCode tried: {code}",
-            "rows": [],
-            "columns": [],
-            "code": code,
-            "input_tokens": input_tokens,
-            "output_tokens": output_tokens,
-        }
+    for attempt in range(1, 4):  # up to 3 retries, like the SQL retry loop
+        input_tokens = llm.count_tokens(system + user)
+        try:
+            code = llm.generate(system, user, temperature=0.0).strip()
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "success": False,
+                "answer": f"LLM error: {exc}",
+                "rows": [],
+                "columns": [],
+                "code": "",
+                "input_tokens": input_tokens,
+                "output_tokens": 0,
+            }
+        output_tokens = llm.count_tokens(code)
+
+        # Evaluate the generated pandas code in a restricted namespace.
+        safe_globals: Dict[str, Any] = {"__builtins__": {}}
+        safe_locals: Dict[str, Any] = {"df": df, "pd": pd}
+        try:
+            result = eval(code, safe_globals, safe_locals)  # noqa: S307 (portfolio tool)
+        except Exception as exc:  # noqa: BLE001
+            error_context = (
+                f"Attempt {attempt}: Code execution failed.\n"
+                f"Code tried: {code}\n"
+                f"Error: {exc}\n"
+                f"Available columns: {columns}\n"
+                "Please correct the pandas expression using only the available column names."
+            )
+            if attempt >= 3:
+                return {
+                    "success": False,
+                    "answer": f"Could not run generated code after 3 attempts.\nLast error: {exc}\nLast code tried: {code}",
+                    "rows": [],
+                    "columns": [],
+                    "code": code,
+                    "input_tokens": input_tokens,
+                    "output_tokens": output_tokens,
+                }
+            user = f"{question}\n\n{error_context}"
+            continue
+
+        # Success - normalize result.
+        break
 
     # Normalize result into rows + columns.
     rows: List[Dict[str, Any]] = []
